@@ -61,6 +61,7 @@ class Loja:
         return r
 
     def produto(self, handle, variante=None):
+        self.handle = handle
         p = self.req("GET", f"/products/{handle}.js")
         p.raise_for_status()
         p = p.json()
@@ -70,8 +71,14 @@ class Loja:
         return p, v
 
     def carrinho(self, variante_id):
-        self.req("POST", "/cart/clear.js")
-        r = self.req("POST", "/cart/add.js", json={"items": [{"id": variante_id, "quantity": 1}]})
+        # abre a pagina do produto antes, como um navegador: a loja passa a reconhecer a sessao
+        # (cookies) e bloqueia menos o "adicionar ao carrinho" vindo de servidores
+        pagina = f"/products/{getattr(self, 'handle', '')}"
+        self.req("GET", pagina, headers={"Accept": "text/html,application/xhtml+xml"})
+        time.sleep(2)
+        extra = {"Origin": self.base, "Referer": self.base + pagina, "X-Requested-With": "XMLHttpRequest"}
+        self.req("POST", "/cart/clear.js", headers=extra)
+        r = self.req("POST", "/cart/add.js", json={"items": [{"id": variante_id, "quantity": 1}]}, headers=extra)
         r.raise_for_status()
 
     def fretes(self, cep, uf):
