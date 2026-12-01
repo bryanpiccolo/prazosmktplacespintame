@@ -161,9 +161,10 @@ def alertas(conn, cfg, hoje, log, teste=False, destino=None):
     novos = [x for x in casos if x[1] not in recentes]
 
     ativos = [m for m in ("ml", "shopee", "site") if cfg.get(m, {}).get("ativo", m == "ml")]
-    ok_hoje = {r[0] for r in conn.execute("SELECT DISTINCT marketplace FROM consultas WHERE data = ? AND status = 'ok'",
-                                          (hoje.isoformat(),))}
-    coleta_falhou = [m for m in ativos if m not in ok_hoje]
+    # falha isolada de um dia nao gera e-mail (a coleta repete sozinha); so avisa se ficar 3 dias seguidos sem dados
+    ok_3d = {r[0] for r in conn.execute("SELECT DISTINCT marketplace FROM consultas WHERE data BETWEEN ? AND ? AND status = 'ok'",
+                                        ((hoje - dt.timedelta(days=2)).isoformat(), hoje.isoformat()))}
+    coleta_falhou = [m for m in ativos if m not in ok_3d]
     if not novos and not coleta_falhou:
         log(f"Alertas: nada novo fora do normal hoje ({len(casos)} caso(s) ja em andamento).")
         return None
@@ -171,9 +172,9 @@ def alertas(conn, cfg, hoje, log, teste=False, destino=None):
     corpo, resumo = [f"Prazos de entrega fora do normal - coleta de {DIAS_SEMANA[hoje.weekday()]} {hoje:%d/%m/%Y}"], []
     if coleta_falhou:
         nomes = " e ".join({"ml": "Mercado Livre", "shopee": "Shopee", "site": "site"}[m] for m in coleta_falhou)
-        corpo.append(f"\nATENCAO - a coleta de hoje nao trouxe dados de {nomes}. "
+        corpo.append(f"\nATENCAO - ha 3 dias a coleta nao traz dados de {nomes}, mesmo repetindo. "
                      "O motivo aparece na aba Actions do repositorio no GitHub.")
-        resumo.append(f"coleta sem dados de {nomes}")
+        resumo.append(f"3 dias sem dados de {nomes}")
     grupos = [("prazo", "Prazo bem acima do normal", "prazo acima do normal", "prazos acima do normal"),
               ("frete", "Frete deixou de ser gratis", "frete deixou de ser gratis", "fretes deixaram de ser gratis"),
               ("sem", "Sem opcao de entrega hoje", "destino sem entrega", "destinos sem entrega")]
