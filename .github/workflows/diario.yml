@@ -63,3 +63,74 @@ jobs:
         run: |
           echo "A coleta teve erro — veja o passo 'Coletar prazos e entregas' acima."
           exit 1
+
+  # A loja (Shopify) as vezes bloqueia o servidor do GitHub com "429 - muitas requisicoes".
+  # O bloqueio e por endereco: cada tentativa abaixo roda numa maquina nova (outro endereco),
+  # uma depois da outra, e so coleta o site se ainda faltar o dia de hoje.
+  repetir_site:
+    needs: coletar
+    if: always()
+    runs-on: ubuntu-latest
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        tentativa: [1, 2, 3]
+    environment:
+      name: github-pages
+    env:
+      TZ: America/Sao_Paulo
+      PRAZOS_DADOS: dados
+      PRAZOS_PAINEL: site/index.html
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Ver se ainda falta o site hoje
+        id: falta
+        run: |
+          git pull -q origin main
+          python3 - >> "$GITHUB_OUTPUT" <<'EOF'
+          import sqlite3, datetime as dt
+          c = sqlite3.connect('dados/historico.sqlite')
+          n = c.execute("select count(*) from consultas where marketplace='site' and status='ok' and data=?",
+                        (dt.date.today().isoformat(),)).fetchone()[0]
+          print('site=' + ('ok' if n else 'falta'))
+          EOF
+
+      - uses: actions/setup-python@v5
+        if: steps.falta.outputs.site == 'falta'
+        with:
+          python-version: "3.12"
+
+      - name: Coletar o site de novo
+        id: coleta
+        if: steps.falta.outputs.site == 'falta'
+        continue-on-error: true
+        run: |
+          pip install requests cryptography
+          sleep $(( 60 * ${{ matrix.tentativa }} ))
+          python prazos.py coletar --so site
+
+      - name: Salvar histórico no repositório
+        if: steps.coleta.outcome == 'success'
+        run: |
+          git config user.name "monitor-prazos"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f dados/historico.sqlite
+          git diff --cached --quiet || git commit -m "Coleta do site de $(date +%d/%m/%Y) (tentativa ${{ matrix.tentativa }})"
+          git push
+
+      - uses: actions/configure-pages@v5
+        if: steps.coleta.outcome == 'success'
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.coleta.outcome == 'success'
+        with:
+          path: site
+          name: painel-site-${{ matrix.tentativa }}
+      - name: Publicar painel
+        if: steps.coleta.outcome == 'success'
+        uses: actions/deploy-pages@v4
+        with:
+          artifact_name: painel-site-${{ matrix.tentativa }}
