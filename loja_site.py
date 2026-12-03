@@ -98,6 +98,42 @@ class Loja:
         return []
 
 
+def linhas_cep(base, rates, hoje):
+    """Linhas "Site" (mais barata) e "Site · expresso" (mais rapida) de um CEP."""
+    opcoes = []
+    for r in rates:
+        x = interpretar(r, hoje)
+        if x:
+            opcoes.append((float(r.get("price") or 0), x, r.get("name")))
+    if not opcoes:
+        return [{**base, "modalidade": m, "status": "indisponivel",
+                 "bruto": json.dumps(rates, ensure_ascii=False)[:3000]} for m in ("Site", "Site · expresso")]
+    barata = min(opcoes, key=lambda o: (o[0], o[1][0]))
+    rapida = min(opcoes, key=lambda o: (o[1][0], o[0]))
+    return [{**base, "modalidade": mod, "opcao": nome, "dias_min": dmin, "dias_max": dmax,
+             "data_entrega_min": d1, "data_entrega_max": d2, "frete": preco, "status": "ok"}
+            for mod, (preco, (dmin, dmax, d1, d2), nome) in (("Site", barata), ("Site · expresso", rapida))]
+
+
+def importar_pacote(pacote):
+    """Linhas a partir do arquivo gerado pela coleta no navegador do app (Claude desktop).
+
+    A loja bloqueia (429) o carrinho quando a consulta vem dos servidores do GitHub; no
+    navegador do computador ela funciona. O pacote traz as opcoes de frete cruas de cada CEP."""
+    hoje = dt.date.fromisoformat(pacote["data"])
+    linhas = []
+    for c in pacote["ceps"]:
+        base = {"coletado_em": pacote.get("coletado_em"), "data": hoje.isoformat(), "marketplace": "site",
+                "anuncio_id": pacote.get("produto"), "anuncio_titulo": pacote.get("titulo"),
+                "uf": c["uf"], "regiao": c["regiao"], "cidade": c.get("cidade"), "cep": c["cep"]}
+        if c.get("erro") and not c.get("rates"):
+            linhas += [{**base, "modalidade": m, "status": "erro", "erro": str(c["erro"])[:500]}
+                       for m in ("Site", "Site · expresso")]
+        else:
+            linhas += linhas_cep(base, c.get("rates") or [], hoje)
+    return hoje, linhas
+
+
 def coletar(cfg, ceps, salvar, log, hoje, limite=None):
     c = cfg.get("site", {})
     loja = Loja(c.get("loja", "https://www.pintame.com.br"))

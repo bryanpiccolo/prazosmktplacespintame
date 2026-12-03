@@ -35,7 +35,8 @@
     "produto": "vestido-voa-passarinho",
     "titulo": "Vestido Voa Passarinho (site)",
     "pausa_segundos": 0.7,
-    "_nota": "Calculo de frete do carrinho da loja Shopify. Grava a opcao mais barata (Site) e a mais rapida (Site · expresso)."
+    "_nota": "Coleta feita pelo navegador do app do Claude no computador (tarefa agendada), porque a loja bloqueia (429) o carrinho quando vem dos servidores do GitHub. O arquivo vai para dados/site_pendente e o GitHub importa sozinho (prazos.py importar-site).",
+    "coleta": "navegador"
   },
   "painel_dias": 180,
   "painel_publico": true,

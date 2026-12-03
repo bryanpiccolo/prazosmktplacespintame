@@ -143,7 +143,8 @@ def cmd_coletar(args):
         except BaseException as e:  # noqa: BLE001
             falhou = True
             log(f"Shopee: ERRO — {e}" + _detalhe(e))
-    if args.so in (None, "site") and cfg.get("site", {}).get("ativo", False):
+    if args.so in (None, "site") and cfg.get("site", {}).get("ativo", False) \
+            and (args.so == "site" or cfg["site"].get("coleta") != "navegador"):
         try:
             import loja_site
             loja_site.coletar(cfg, ceps, salvar, log, hoje, args.limite)
@@ -155,6 +156,24 @@ def cmd_coletar(args):
     if args.abrir:
         webbrowser.open(PAINEL.as_uri())
     sys.exit(1 if falhou else 0)
+
+
+def cmd_importar_site(_):
+    """Importa os arquivos da coleta do site feita no navegador do app (pasta site_pendente)."""
+    import loja_site
+    cfg, conn = carregar_config(), db.conectar(BANCO)
+    pasta = DADOS / "site_pendente"
+    arquivos = sorted(pasta.glob("*.json")) if pasta.exists() else []
+    for arq in arquivos:
+        hoje, linhas = loja_site.importar_pacote(json.loads(arq.read_text(encoding="utf-8")))
+        conn.execute("DELETE FROM consultas WHERE marketplace = 'site' AND data = ?", (hoje.isoformat(),))
+        db.inserir(conn, linhas)
+        ok = len({(l["uf"], l["regiao"]) for l in linhas if l["status"] == "ok"})
+        log(f"Site: importado {arq.name} ({hoje:%d/%m/%Y}) - {ok} de {len(linhas) // 2} CEPs com prazo")
+        arq.unlink()
+    if not arquivos:
+        log("Site: nenhum arquivo para importar")
+    painel.gerar(conn, PAINEL, cfg.get("painel_dias", 180), publico=cfg.get("painel_publico", False))
 
 
 def cmd_painel(_):
@@ -250,6 +269,7 @@ def main():
     p.add_argument("--limite", type=int, help="só os N primeiros anúncios (bom para testar)")
     p.add_argument("--abrir", action="store_true", help="abre o painel no fim")
     p.set_defaults(fn=cmd_coletar)
+    sub.add_parser("importar-site").set_defaults(fn=cmd_importar_site)
     sub.add_parser("painel").set_defaults(fn=cmd_painel)
     sub.add_parser("exportar").set_defaults(fn=cmd_exportar)
     p = sub.add_parser("conectar-ml")

@@ -172,8 +172,10 @@ def alertas(conn, cfg, hoje, log, teste=False, destino=None):
     corpo, resumo = [f"Prazos de entrega fora do normal - coleta de {DIAS_SEMANA[hoje.weekday()]} {hoje:%d/%m/%Y}"], []
     if coleta_falhou:
         nomes = " e ".join({"ml": "Mercado Livre", "shopee": "Shopee", "site": "site"}[m] for m in coleta_falhou)
-        corpo.append(f"\nATENCAO - ha 3 dias a coleta nao traz dados de {nomes}, mesmo repetindo. "
-                     "O motivo aparece na aba Actions do repositorio no GitHub.")
+        dica = ("A coleta do site roda no navegador do app do Claude no computador: o computador precisa estar "
+                "ligado com o app aberto de manha." if coleta_falhou == ["site"] else
+                "O motivo aparece na aba Actions do repositorio no GitHub.")
+        corpo.append(f"\nATENCAO - ha 3 dias a coleta nao traz dados de {nomes}. {dica}")
         resumo.append(f"3 dias sem dados de {nomes}")
     grupos = [("prazo", "Prazo bem acima do normal", "prazo acima do normal", "prazos acima do normal"),
               ("frete", "Frete deixou de ser gratis", "frete deixou de ser gratis", "fretes deixaram de ser gratis"),
