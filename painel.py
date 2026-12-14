@@ -10,13 +10,13 @@ CDN = '<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.
 SQL_PROMETIDO = """
 WITH por_anuncio AS (      -- opção exibida ao comprador, por anúncio/CEP/dia
   SELECT data, marketplace, COALESCE(modalidade, CASE marketplace WHEN 'ml' THEN 'ML' WHEN 'site' THEN 'Site' ELSE 'Shopee' END) AS modalidade,
-         anuncio_id, uf, regiao, MIN(dias_min) AS dmin, MIN(dias_max) AS dmax
+         anuncio_id, uf, regiao, MIN(dias_min) AS dmin, MIN(dias_max) AS dmax, MIN(frete) AS fr
   FROM consultas WHERE status = 'ok' AND data >= ?
   GROUP BY 1,2,3,4,5,6
 )
 SELECT data, CASE WHEN marketplace = 'shopee' THEN 'Shopee' WHEN marketplace = 'site' THEN modalidade WHEN modalidade = 'ML' THEN 'Mercado Livre'
             ELSE 'ML · ' || modalidade END AS canal,
-       uf, regiao, ROUND(AVG(dmin), 2), ROUND(AVG(dmax), 2)
+       uf, regiao, ROUND(AVG(dmin), 2), ROUND(AVG(dmax), 2), ROUND(AVG(fr), 2)
 FROM por_anuncio GROUP BY 1,2,3,4 ORDER BY 1
 """
 
@@ -103,7 +103,7 @@ HTML = r"""<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Prazos de Entrega</title>
+<title>Prazos e Fretes</title>
 <link rel="icon" type="image/png" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAFNUlEQVR4nOybXUwcVRSAzx0mhQLdBRoESVq2pSBUJbbdHX+iVjQpQRMbq9GYaA2J0fgkPw++YIJNX9vqg2+GGH1pKmlMA2r6gtXEpOzW/qFplVLaBlxsAnRhl/K313PGznZ2dxZmlt3pzgxfQrh/w7nn3HvuuXMvI4LDEcHhGDLAkcHBlwTGXsakhD9VHKCCARTBAwT7EMY+TGBynHN+lgtCf6fXO6D3ebZag+6BAdG1adP7jPNPMVsF1oCM8VkoHO7pbmpaWqlhSgN0cy64AoE3UfFDwFgtWBA0wl+CIHR9vGdPL2OMa7VJ6QIuv/8N/NWDym8Ei4JK16ERvv4iEJjH7CnNNlqFxwYHD3DGvsNKAWwADn0Up8PbHZJ0IrEuyQBHA4HHIRo9yyw88lrgTJhDZZ9pl6QL6vK4ESa/R+WP2015QtaJsW9lHVXEZVznzn2ADXeCfXmMdFQXxFzgy6Gh4oW5uRFMloONQVf4d9Hl2vFJff0M5WMzYCESoVXf1soTOMMf2hAKva7kYwbAlfIFcAqMPaUkRVWhBxwCDna9klZvhDzgEHDhq1TSolah3eFaBkDywSHgYLuV9Pp5ADicdQPoaVQoivDcli1Q7XbL6UwTWVqCG3fuwK+3bslpM9Glzd6tW+GRsjLIFmTUhs2bAY/b4MeRETATXQbwuN1gBmbJUaPLAPl5eWAGZslRs74IgsPJOQO0eb2rtjmD0eL8xARkAkseej6PIbmmpAQyQU67wOeBQFLZi9XV0FheDi3bt0Pv1asQDIdhLVhuBvx88yaMzcyAKAiwv7YW3Plre4eznAGinEPftWvyjnEjbqBeq6uDgjXsTi25Bsyh8v3Dw7IxSnAG0EzIY6tec2pi2ZufsdlZGEB3IB4uKoKWmhpIh5xeBPWERIUdGBX2YnSgEGkEW9z9KeyqqACjrO8EweHocoH55WUwA7PkqNFlgFE8rTEDs+So0eUCZzDcUMzVOhKL3L0L35w+DX+Ojsr5nR4PHNy3DwoLCkAv6iMxrZOnTMhIRWz3cMzv53ofequhQY69oUgEDnR1QXByMq6+EpU4efgwuAoLYRzj9YkrV8Ao2ZbR7vPJuhsOg6VodeoY8VVfX1LHCCqjOqKquNjwft0MGQqGDaA+troRDKZsp64rMHjUZYYMBcNhMJ2V2ugzZshQMDwDpnBBWub/LxfVlanvU5W6pWgUpufnIddkKKS1FR66fVv+3drSAhWlpUn1tEBRHXH5XttclEGkFQXI31obG2VfVULUH9evg4j5Onwhea+5WQ5R9Nrac+kSLOIIGSXbMpQokJYBiFocleZt2+STGS1oWv6EtzzD09OQLtmUoRhAvQiSE+mOJX9PTcE/GH/p2ow2SBvudXIBOzWKHaLX0vDiIqyFbMnAkY5tOUVVYRBNUg0GmEXh/Xg8RZThdKTdYrqLkZkyUM9Y/BQTCg0ZQM0k+mm2yZQMrjKA2rkugFPgPKbr/f8T5Px7cAg8L++4ko47Sj3q9/+OBbvAxuBAX+yQpCeUfFx8YYwdApvDBKE7Lp/YwM6zIHH0iaQdBvpHK31cADZD1kkQ3k0sTzJA5+7dF9EVDoKNoE9mcFa/0+H1Xk6s09xj4jaxFx/Yj8kIWBz5UxnGXm2XpJNa9SnfBtt8vlP4evEsfXoGFoX6zkXx6Xavtz9VmxVfhzt9vvOhcPhR/EMfYnYcrMM4Z+wj6ju59EoNDV2pHgkEmlg0+gpOqSchxz6dxUEawzj+m8D5D22S9Ive59O7U7YRjr8a+w8AAP//qVDZ6QAAAAZJREFUAwDVQjrP+oR6MwAAAABJRU5ErkJggg==">
 <link rel="apple-touch-icon" href="data:image/png;base64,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">
 __CHARTJS__
@@ -167,10 +167,11 @@ tr.reg td{padding:14px 8px 6px;font-size:11.5px;font-weight:650;letter-spacing:.
 <main>
 <header>
   <div>
-    <h1>Prazos de entrega</h1>
+    <h1 id="titulo">Prazos de entrega</h1>
     <div class="sub"><span id="mkts">Mercado Livre</span> · 27 estados · atualizado em <span id="gerado"></span></div>
   </div>
   <div class="filtros">
+    <select id="f-ind" aria-label="Indicador"><option value="prazo">Ver prazo (dias)</option><option value="frete">Ver frete (R$)</option></select>
     <select id="f-reg" aria-label="Região"><option value="ambas">Capital e interior (média)</option><option value="capital">Só capitais</option><option value="interior">Só interior</option></select>
     <select id="f-met" aria-label="Prazo"><option value="min">Prazo prometido (1ª data)</option><option value="max">Prazo prometido (última data)</option></select>
     <select id="f-dias" aria-label="Período do gráfico"><option value="30">Gráfico: 30 dias</option><option value="90" selected>Gráfico: 90 dias</option><option value="100000">Gráfico: tudo</option></select>
@@ -186,16 +187,16 @@ tr.reg td{padding:14px 8px 6px;font-size:11.5px;font-weight:650;letter-spacing:.
 </section>
 
 <section class="card">
-  <h2>Prazo por estado</h2>
-  <p class="h2sub">Dias corridos entre a compra e a entrega prometida. Quanto mais escuro, mais demorado. ▲/▼ = variação em 7 dias. Estados agrupados por região, na ordem de importância de vendas do e-commerce. Clique no título de uma coluna para ordenar.</p>
+  <h2 id="t-uf-tit">Prazo por estado</h2>
+  <p class="h2sub" id="t-uf-sub">Dias corridos entre a compra e a entrega prometida. Quanto mais escuro, mais demorado. ▲/▼ = variação em 7 dias. Estados agrupados por região, na ordem de importância de vendas do e-commerce. Clique no título de uma coluna para ordenar.</p>
   <div class="tabela" id="t-uf"></div>
   <div class="leg" id="leg-heat"></div>
 </section>
 
 <section class="grid2">
   <div class="card">
-    <h2>Evolução do prazo prometido</h2>
-    <p class="h2sub">Média dos 27 estados, em dias.</p>
+    <h2 id="g-tit">Evolução do prazo prometido</h2>
+    <p class="h2sub" id="g-sub">Média dos 27 estados, em dias.</p>
     <div class="graf"><canvas id="g-linha" aria-label="Evolução do prazo prometido por canal"></canvas></div>
   </div>
   <div class="card" id="card-entregas">
@@ -249,7 +250,7 @@ const UFS = [...new Set(D.prom.map(r=>r[2]))].sort((a,b) => (POS[a]??99) - (POS[
 
 // ---------- índice: data|canal|uf|regiao -> [dmin,dmax]
 const IDX = {}, DATAS = {};
-D.prom.forEach(([d,c,u,r,a,b]) => { IDX[d+"|"+c+"|"+u+"|"+r] = [a,b]; (DATAS[c] = DATAS[c]||new Set()).add(d); });
+D.prom.forEach(([d,c,u,r,a,b,f]) => { IDX[d+"|"+c+"|"+u+"|"+r] = [a,b,f]; (DATAS[c] = DATAS[c]||new Set()).add(d); });
 Object.keys(DATAS).forEach(c => DATAS[c] = [...DATAS[c]].sort());
 const ultima = c => DATAS[c] ? DATAS[c][DATAS[c].length-1] : null;
 const dataRef = (c, alvo, folga=3) => { // data coletada mais próxima <= alvo (até `folga` dias antes)
@@ -257,7 +258,7 @@ const dataRef = (c, alvo, folga=3) => { // data coletada mais próxima <= alvo (
 
 function val(F, c, uf, d){
   if (!d) return null;
-  const i = F.met==="min" ? 0 : 1;
+  const i = F.ind==="frete" ? 2 : F.met==="min" ? 0 : 1;
   const regs = F.reg==="ambas" ? ["capital","interior"] : [F.reg];
   const ufs = uf ? [uf] : UFS;
   const porUF = ufs.map(u => media(regs.map(r => (IDX[d+"|"+c+"|"+u+"|"+r]||[])[i])));
@@ -278,21 +279,26 @@ function entregas(F, uf){
 
 const seta = (dif, casas=1) => dif==null||Math.abs(dif)<0.05 ? "" :
   `<span class="${dif>0?"piora":"melhora"}">${dif>0?"▲ +":"▼ −"}${num(Math.abs(dif),casas)}</span>`;
+const FR = F => F.ind === "frete";
+const vfmt = (F, v) => v==null||isNaN(v) ? "–" : FR(F) ? (v < 0.005 ? "grátis" : "R$ " + num(v,2)) : num(v);
+const unid = F => FR(F) ? "reais" : "dias";
+const setaI = (F, dif) => FR(F) ? (dif==null||Math.abs(dif)<0.5 ? "" : seta(dif, 2)) : seta(dif);
 const nomeCanal = c => `<span class="dot" style="background:${css(COR[c])}"></span>${esc(c)}`;
 
 // ---------- render
 let gL, gE, ordem = {col: 0, asc: true};
-const F = () => ({reg: $("f-reg").value, met: $("f-met").value, dias: +$("f-dias").value});
+const F = () => ({ind: $("f-ind").value, reg: $("f-reg").value, met: $("f-met").value, dias: +$("f-dias").value});
 
 function kpis(F){
   const h = canais.map(c => {
     const v = agora(F,c), d = delta(F,c);
+    const vv = FR(F) ? `<small style="margin:0 4px 0 0">R$</small>${num(v,2)}` : `${num(v)}<small>dias</small>`;
     return `<div class="card kpi"><div class="rot">${nomeCanal(c)}</div>
-      <div class="val">${num(v)}<small>dias</small></div>
-      <div class="det">${d==null ? "prazo médio prometido" : `${seta(d)||"estável"} vs 7 dias antes`}</div></div>`;
+      <div class="val">${vv}</div>
+      <div class="det">${d==null ? (FR(F) ? "frete médio pago pelo comprador" : "prazo médio prometido") : `${setaI(F,d)||"estável"} vs 7 dias antes`}</div></div>`;
   });
   const e = entregas(F);
-  if (TEM_ENT){
+  if (TEM_ENT && !FR(F)){
     h.push(`<div class="card kpi"><div class="rot">Entregas ML no prazo · 30 dias</div>
       <div class="val">${e.pct==null?"–":Math.round(e.pct*100)+"%"}</div>
       <div class="det">${PUB || e.nP==null ? "pedidos reais entregues" : `${e.atrasos} atrasos em ${e.nP} pedidos`}</div></div>`);
@@ -303,7 +309,39 @@ function kpis(F){
   $("kpis").innerHTML = h.join("") || `<div class="card vazio">Ainda não há coletas.</div>`;
 }
 
+function insightsFrete(F){
+  const L = [], add = (tipo, txt) => L.push(`<li><span class="ic ${tipo}">${tipo==="alerta"?"!":tipo==="bom"?"✓":"i"}</span><span>${txt}</span></li>`);
+  const rs = v => "R$ " + num(v,2);
+  // 1. tendência por canal
+  canais.forEach(c => { const d = delta(F,c);
+    if (d!=null && Math.abs(d)>=1) add(d>0?"alerta":"bom", `<b>${esc(c)}</b>: o frete médio ${d>0?"subiu":"caiu"} <b>${rs(Math.abs(d))}</b> na última semana (agora ${rs(agora(F,c))}).`); });
+  // 2. estados que encareceram
+  const altas = [];
+  canais.forEach(c => UFS.forEach(u => { const d = delta(F,c,u); if (d!=null && d>=3) altas.push([d,u,c]); }));
+  altas.sort((a,b)=>b[0]-a[0]);
+  if (altas.length) add("alerta", `Frete subiu R$ 3 ou mais em 7 dias: ${altas.slice(0,6).map(([d,u,c])=>`<b>${u}</b> (${esc(c)} +${rs(d)})`).join(", ")}${altas.length>6?` e mais ${altas.length-6}`:""}.`);
+  // 3. frete grátis no ML
+  canaisML.forEach(c => { const tot = UFS.filter(u=>agora(F,c,u)!=null), gr = tot.filter(u=>agora(F,c,u)<0.005), pago = tot.filter(u=>agora(F,c,u)>=0.005);
+    if (tot.length) add(gr.length===tot.length?"bom":"", `<b>${esc(c)}</b>: frete grátis para o comprador em <b>${gr.length} de ${tot.length}</b> estados${pago.length?`; paga frete em ${pago.sort((a,b)=>agora(F,c,b)-agora(F,c,a)).slice(0,6).map(u=>`<b>${u}</b> ${rs(agora(F,c,u))}`).join(", ")}${pago.length>6?` e mais ${pago.length-6}`:""}`:""}.`); });
+  // 4. ML x site
+  if (canaisML.length && canaisSite.length){
+    const dif = UFS.map(u => { const m = Math.min(...canaisML.map(c=>agora(F,c,u)??Infinity)), s = agora(F,"Site",u); return isFinite(m)&&s!=null ? [s-m,u] : null; }).filter(Boolean);
+    const g = media(dif.map(x=>x[0]));
+    const caros = dif.filter(x=>x[0]>=10).sort((a,b)=>b[0]-a[0]);
+    if (g!=null) add(g>=10?"alerta":"", `O frete mais barato do <b>site</b> custa em média <b>${rs(Math.abs(g))} ${g>=0?"a mais":"a menos"}</b> que o do <b>Mercado Livre</b>${caros.length?`; diferença de R$ 10 ou mais em <b>${caros.length} estado${caros.length>1?"s":""}</b> (${caros.slice(0,5).map(([d,u])=>`${u} +${rs(d)}`).join(", ")})`:""}. Frete é um dos principais motivos de abandono de carrinho: onde a diferença é grande, o cliente tende a comprar no ML.`);
+    const exp = canaisSite.find(c=>c!=="Site");
+    if (exp){ const e = media(UFS.map(u => { const a=agora(F,"Site",u), b=agora(F,exp,u); return a==null||b==null?null:b-a; }));
+      const pz = media(UFS.map(u => { const a=agora({...F,ind:"prazo"},"Site",u), b=agora({...F,ind:"prazo"},exp,u); return a==null||b==null?null:a-b; }));
+      if (e!=null && e>=0.5) add("", `No site, o frete expresso custa em média <b>${rs(e)}</b> a mais que o mais barato${pz!=null&&pz>=0.5?`, para chegar <b>${num(pz)} dias</b> antes`:""}.`); }
+  }
+  // 5. estados mais caros mesmo no canal mais barato
+  const caros = UFS.map(u => [Math.min(...canais.map(c=>agora(F,c,u)??Infinity)), u]).filter(x=>isFinite(x[0])).sort((a,b)=>b[0]-a[0]);
+  if (caros.length && caros[0][0]>=15) add("", `Frete mais caro mesmo no canal mais barato: ${caros.filter(x=>x[0]>=15).slice(0,5).map(([v,u])=>`<b>${u}</b> ${rs(v)}`).join(", ")}.`);
+  $("insights").innerHTML = L.join("") || `<li class="vazio">Sem variações relevantes de frete.</li>`;
+}
+
 function insights(F){
+  if (FR(F)) return insightsFrete(F);
   const L = [], add = (tipo, txt) => L.push(`<li><span class="ic ${tipo}">${tipo==="alerta"?"!":tipo==="bom"?"✓":"i"}</span><span>${txt}</span></li>`);
   // 1. tendência nacional por canal
   canais.forEach(c => { const d = delta(F,c);
@@ -367,7 +405,7 @@ function tabela(F){
   const todos = []; canais.forEach(c => UFS.forEach(u => { const v=agora(F,c,u); if(v!=null) todos.push(v); }));
   const mn = Math.min(...todos), mx = Math.max(...todos);
   const bin = v => Math.max(0, Math.min(5, Math.floor((v-mn)/Math.max(0.01,mx-mn)*6)));
-  const temEnt = TEM_ENT;
+  const temEnt = TEM_ENT && !FR(F);
   const linhas = UFS.map(u => {
     const vs = canais.map(c => agora(F,c,u));
     const ord = canais.map((c,i)=>[vs[i],c]).filter(x=>x[0]!=null).sort((a,b)=>a[0]-b[0]);
@@ -377,7 +415,7 @@ function tabela(F){
   const chave = [r=>POS[r.u]??99, ...canais.map((c,i)=>r=>r.vs[i]??-1), r=>r.melhor?r.melhor[0]:99, r=>r.e.real??-1, r=>r.e.pct??2];
   linhas.sort((a,b) => { const k=chave[ordem.col]||chave[0], x=k(a), y=k(b); return (x<y?-1:x>y?1:0)*(ordem.asc?1:-1); });
   const comp = canais.length > 1;   // "Mais rápido" só faz sentido com mais de um canal
-  const cab = ["Estado (por região)", ...canais.map(nomeCanal), ...(comp?["Mais rápido"]:[]), ...(temEnt?["Real ML*","No prazo*"]:[])];
+  const cab = ["Estado (por região)", ...canais.map(nomeCanal), ...(comp?[FR(F)?"Mais barato":"Mais rápido"]:[]), ...(temEnt?["Real ML*","No prazo*"]:[])];
   let h = `<table><thead><tr>${cab.map((t,i)=>`<th data-col="${i}" class="${i===canais.length+1?"sep":""}">${t}${ordem.col===i?(ordem.asc?" ↑":" ↓"):""}</th>`).join("")}</tr></thead><tbody>`;
   const agrupar = ordem.col === 0 && ordem.asc;
   let regAtual = null;
@@ -387,8 +425,8 @@ function tabela(F){
       h += `<tr class="reg"><td colspan="${cab.length}">${esc(regAtual || "Outros")}</td></tr>`;
     }
     h += `<tr><td><b>${r.u}</b></td>` + r.vs.map((v,i) => { if (v==null) return "<td>–</td>";
-      const b = bin(v); return `<td><span class="cel" style="background:var(${RAMP[b]});color:${b>=3?"#fff":"#0b0b0b"}">${num(v)}</span><span class="d">${seta(r.ds[i])}</span></td>`; }).join("");
-    if (comp) h += `<td class="sep">${r.melhor ? (r.margem!=null&&r.margem<0.5 ? `<span style="color:var(--ink2)">empate</span>` : `${nomeCanal(r.melhor[1])}${r.margem!=null?` <span style="color:var(--ink2)">(${num(r.margem)} d à frente)</span>`:""}`) : "–"}</td>`;
+      const b = bin(v); return `<td><span class="cel" style="background:var(${RAMP[b]});color:${b>=3?"#fff":"#0b0b0b"}">${vfmt(F,v)}</span><span class="d">${setaI(F,r.ds[i])}</span></td>`; }).join("");
+    if (comp) h += `<td class="sep">${r.melhor ? (r.margem!=null&&r.margem<0.5 ? `<span style="color:var(--ink2)">empate</span>` : `${nomeCanal(r.melhor[1])}${r.margem!=null?` <span style="color:var(--ink2)">(${FR(F)?"R$ "+num(r.margem,2)+" mais barato":num(r.margem)+" d à frente"})</span>`:""}`) : "–"}</td>`;
     if (temEnt) h += `<td>${r.e.real!=null?num(r.e.real):"–"}</td><td>${r.e.pct!=null?`<span class="${r.e.pct<0.85?"piora":""}">${r.e.pct<0.85?"⚠ ":""}${Math.round(r.e.pct*100)}%</span>${PUB||r.e.nP==null?"":` <span style="color:var(--muted)">(${r.e.nP})</span>`}`:"–"}</td>`;
     h += "</tr>";
   });
@@ -396,8 +434,9 @@ function tabela(F){
   document.querySelectorAll("#t-uf th").forEach(th => th.onclick = () => {
     const c = +th.dataset.col; ordem = {col:c, asc: ordem.col===c ? !ordem.asc : c===0}; tabela(F); });
   const passo = (mx-mn)/6;
-  $("leg-heat").innerHTML = todos.length ? `<span>Mais rápido</span>` + RAMP.map((v,i)=>`<span class="sw" style="background:var(${v})" title="${num(mn+passo*i)}–${num(mn+passo*(i+1))} dias"></span>`).join("") +
-    `<span>Mais lento</span><span style="margin-left:10px">(${num(mn)} a ${num(mx)} dias)</span>` + (temEnt?`<span style="margin-left:auto">* pedidos reais entregues nos últimos 30 dias${PUB?"":" (entre parênteses, nº de pedidos)"}</span>`:"") : "";
+  const fr = FR(F), fx = v => fr ? "R$ "+num(v,2) : num(v)+" dias";
+  $("leg-heat").innerHTML = todos.length ? `<span>${fr?"Mais barato":"Mais rápido"}</span>` + RAMP.map((v,i)=>`<span class="sw" style="background:var(${v})" title="${fx(mn+passo*i)} a ${fx(mn+passo*(i+1))}"></span>`).join("") +
+    `<span>${fr?"Mais caro":"Mais lento"}</span><span style="margin-left:10px">(${fx(mn)} a ${fx(mx)})</span>` + (temEnt?`<span style="margin-left:auto">* pedidos reais entregues nos últimos 30 dias${PUB?"":" (entre parênteses, nº de pedidos)"}</span>`:"") : "";
 }
 
 function graficos(F){
@@ -410,8 +449,8 @@ function graficos(F){
       borderColor: css(COR[c]), backgroundColor: css(COR[c]), borderWidth:2, tension:.25, spanGaps:true,
       pointRadius: datas.length>30?0:3, pointHoverRadius:5}))},
     options:{responsive:true, maintainAspectRatio:false, interaction:{mode:"index",intersect:false},
-      scales:{y:{...eixo, beginAtZero:true, title:{display:true,text:"dias",color:css("--ink2")}}, x:{...eixo, grid:{display:false}, ticks:{color:css("--ink2"),maxRotation:0,autoSkipPadding:12}}},
-      plugins:{legend:{labels:{color:css("--ink"),boxWidth:12,boxHeight:12}}, tooltip:{callbacks:{label:x=>` ${x.dataset.label}: ${num(x.parsed.y)} dias`}}}}});
+      scales:{y:{...eixo, beginAtZero:true, title:{display:true,text:FR(F)?"R$":"dias",color:css("--ink2")}}, x:{...eixo, grid:{display:false}, ticks:{color:css("--ink2"),maxRotation:0,autoSkipPadding:12}}},
+      plugins:{legend:{labels:{color:css("--ink"),boxWidth:12,boxHeight:12}}, tooltip:{callbacks:{label:x=>` ${x.dataset.label}: ${FR(F)?"R$ "+num(x.parsed.y,2):num(x.parsed.y)+" dias"}`}}}}});
 
   // entregas por semana (segunda-feira)
   if (!$("g-entregas")) return;
@@ -430,10 +469,41 @@ function rodape(){
   const nome = {ml:"Mercado Livre", shopee:"Shopee", site:"Site"};
   $("rodape").innerHTML = "Última coleta: " + (D.saude.map(([m,d,ok,t]) => `${nome[m]||m} em ${fmt(d)} — ${ok} de ${t} consultas com prazo`).join(" · ") || "nenhuma") +
     "<br>Cada canal é medido em anúncios representativos (os mais vendidos de cada modalidade de envio), simulando entrega para uma capital e uma cidade do interior de cada estado. " +
-    "O prazo considerado é o da opção de frete que o marketplace exibe ao comprador. No site, \"Site\" é a opção de frete mais barata do carrinho e \"Site · expresso\" a mais rápida, com saída de Florianópolis; prazos em dias úteis foram convertidos para dias corridos.";
+    "O prazo e o frete considerados são os da opção de frete que o marketplace exibe ao comprador (no Mercado Livre, o valor que o comprador paga; 0 = frete grátis). No site, \"Site\" é a opção de frete mais barata do carrinho e \"Site · expresso\" a mais rápida, com saída de Florianópolis; prazos em dias úteis foram convertidos para dias corridos.";
+}
+
+const MESES = ["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
+function mensalFrete(f){
+  const todas = [...new Set(canais.flatMap(c => DATAS[c]||[]))].sort();
+  if (!todas.length){ $("t-mes").innerHTML = `<div class="vazio">Ainda não há coletas.</div>`; return; }
+  const ult = todas[todas.length-1], porMes = {};
+  todas.forEach(d => (porMes[d.slice(0,7)] = porMes[d.slice(0,7)]||[]).push(d));
+  const meses = Object.keys(porMes).sort().reverse();
+  const linha = m => canais.map(c => media(porMes[m].filter(d=>(DATAS[c]||[]).includes(d)).map(d=>val(f,c,null,d))));
+  const rot = m => MESES[+m.slice(5,7)-1]+"/"+m.slice(2,4) + (m===ult.slice(0,7) ? ` (até ${fmt(ult)})` : "");
+  let h = `<table><thead><tr><th>Mês</th>${canais.map(c=>`<th>${nomeCanal(c)}</th>`).join("")}</tr></thead><tbody>`;
+  meses.forEach(m => { h += `<tr><td>${rot(m)}</td>${linha(m).map(v=>`<td>${vfmt(f,v)}</td>`).join("")}</tr>`; });
+  const fech = meses.filter(m => m!==ult.slice(0,7));
+  if (fech.length > 1) h += `<tr><td><b>Média dos meses fechados</b></td>${canais.map((c,i)=>`<td><b>${vfmt(f,media(fech.map(m=>linha(m)[i])))}</b></td>`).join("")}</tr>`;
+  $("t-mes").innerHTML = h + "</tbody></table>";
+}
+
+function textos(f){
+  const fr = FR(f);
+  $("titulo").textContent = fr ? "Frete para o comprador" : "Prazos de entrega";
+  $("f-met").disabled = fr;
+  $("t-uf-tit").textContent = fr ? "Frete por estado" : "Prazo por estado";
+  $("t-uf-sub").textContent = fr
+    ? "Valor do frete que o comprador paga, em reais (grátis = frete grátis para o cliente). Quanto mais escuro, mais caro. ▲/▼ = variação em 7 dias. Estados agrupados por região, na ordem de importância de vendas do e-commerce. Clique no título de uma coluna para ordenar."
+    : "Dias corridos entre a compra e a entrega prometida. Quanto mais escuro, mais demorado. ▲/▼ = variação em 7 dias. Estados agrupados por região, na ordem de importância de vendas do e-commerce. Clique no título de uma coluna para ordenar.";
+  $("g-tit").textContent = fr ? "Evolução do frete" : "Evolução do prazo prometido";
+  $("g-sub").textContent = fr ? "Média dos 27 estados, em reais." : "Média dos 27 estados, em dias.";
+  $("mes-sub").textContent = fr ? "Frete médio pago pelo comprador (R$, média dos 27 estados, calculado das coletas diárias)." : "Prazo prometido médio (dias, média dos 27 estados, capital e interior).";
 }
 
 function mensal(){
+  const f = F();
+  if (FR(f)) return mensalFrete(f);
   const M = D.mensal || [];
   if (!M.length){ $("t-mes").innerHTML = `<div class="vazio">O resumo mensal aparece depois do primeiro mês de coleta.</div>`; return; }
   const i = $("f-met").value==="min" ? "prom" : "pmax";
@@ -449,12 +519,13 @@ function mensal(){
 }
 
 if (!TEM_ENT){ const c = $("card-entregas"); c.parentElement.style.gridTemplateColumns = "1fr"; c.remove(); }
-function render(){ const f = F(); kpis(f); insights(f); tabela(f); graficos(f); mensal(); }
+function render(){ const f = F(); textos(f); kpis(f); insights(f); tabela(f); graficos(f); mensal();
+  const ce = $("card-entregas"); if (ce) ce.style.display = FR(f) ? "none" : ""; }
 document.querySelectorAll(".filtros select").forEach(s => s.addEventListener("change", render));
 rodape();
 if (!D.prom.length) document.querySelector("main").insertAdjacentHTML("beforeend", `<div class="card vazio">Ainda não há coletas. Rode <code>python prazos.py coletar</code>.</div>`);
 else if (window.Chart) render();
-else { kpis(F()); insights(F()); tabela(F()); mensal(); }
+else { textos(F()); kpis(F()); insights(F()); tabela(F()); mensal(); }
 </script>
 </body>
 </html>
